@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+predictions/
+results/
+data/
+.DS_Store
+

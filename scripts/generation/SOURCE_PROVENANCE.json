@@ -1,0 +1,14 @@
+{
+  "source_bundle": "local_generation_recovery_20261025",
+  "source_relative_directory": "files/launch_rigid2048_20260915/runners",
+  "source_sha256": {
+    "generate.py": "109a022c06f816544f46ea9d8b9af1285d80202562fa8ca5b1a78654de360263",
+    "generate_hunyuan15_i2v_manifest_v2.py": "a5212b499879f0c11309c971a3faff7daf998216f52164647c4539c921cddbd2",
+    "generate_cosmos25_manifest.py": "7f639904e67a5df1a59599fbe18ae9a11febfd55fc4dad5724a7c340b1372ce4",
+    "generate_cogvideox15_i2v_manifest.py": "1ce1da9b4ff66fa5ffe842c12878f030368bb5abd0858a311c10eabc01c7da50",
+    "generate_cosmos3_manifest.py": "8ee9de9ae01a963f2dcc787d859ff7e0cf1e7707996afef9c7c2f83025caaf1a",
+    "common.py": "ac93c740a595b7f1a518652a5ecb16f9298c628fe2406d773afe25bfa346ae4b",
+    "generate_wan22_manifest.py": "b69bf0b60dfe0309c176eb1b46b354652ffec749fa17417104fad1993bb31713"
+  },
+  "adaptation": "Reimplemented shared path, output and provenance contract; retained model loading/inference call patterns. Historical prompts, server paths and scheduling removed. Defaults are explicit benchmark presets, not proof of paper reproduction."
+}

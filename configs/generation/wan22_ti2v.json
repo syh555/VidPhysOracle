@@ -1,0 +1,24 @@
+{
+  "width": 1024,
+  "height": 576,
+  "num_frames": 49,
+  "fps": 24,
+  "steps": 30,
+  "guidance": 5.0,
+  "negative_prompt": "static image, frozen motion, camera movement, zoom, pan, new objects, changed scene layout, changed geometry, text, subtitles, watermark, flicker, severe blur, low resolution, unrealistic fluid, melting glass, extra poles, extra pipes, extra flags, duplicated objects, violent shaking, jump cuts",
+  "sigma_shift": 5.0,
+  "settings_source": {
+    "document": "_tech_report__VidPhysOracle-8.pdf",
+    "table": 8,
+    "page": 28,
+    "paper_fields": [
+      "width",
+      "height",
+      "num_frames",
+      "fps",
+      "steps",
+      "guidance"
+    ],
+    "other_fields": "Recovered runner settings, not specified by manuscript Table 8. See docs/generation.md."
+  }
+}

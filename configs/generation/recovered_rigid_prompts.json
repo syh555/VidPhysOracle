@@ -1,0 +1,86 @@
+{
+  "status": "Historical generation prompts; final paper/model mapping not yet verified. Not appearance-transfer prompts.",
+  "entries": [
+    {
+      "version": "rigid_base",
+      "prompt": "Continue exactly from the supplied first frame as a photorealistic fixed-camera rigid-body simulation. The transferred surface appearance already visible in the first frame is final: preserve every object's exact color, material, texture, shape, size, identity, and initial position. Preserve the platform or ramp appearance, background, lighting, shadows, camera viewpoint, framing, and scene layout. Use realistic gravity, inertia, collision, friction, restitution, and contact. Keep textures attached to their objects during motion. Do not recolor, restyle, add, remove, duplicate, morph, melt, or teleport objects. Do not move the camera or show text. The initially tilted domino continues falling and strikes the neighboring dominoes, producing a clear sequential chain reaction. Momentum transfers naturally through the row and the dominoes topple and settle on the platform.",
+      "datasets": [
+        "dominoes"
+      ],
+      "sample_count": 128,
+      "source_file": "rigid_transfer384_final_20260911/RIGID_TRANSFER384_PROMPT_AUDIT_20260910.jsonl"
+    },
+    {
+      "version": "rigid_base",
+      "prompt": "Continue exactly from the supplied first frame as a photorealistic fixed-camera rigid-body simulation. The transferred surface appearance already visible in the first frame is final: preserve every object's exact color, material, texture, shape, size, identity, and initial position. Preserve the platform or ramp appearance, background, lighting, shadows, camera viewpoint, framing, and scene layout. Use realistic gravity, inertia, collision, friction, restitution, and contact. Keep textures attached to their objects during motion. Do not recolor, restyle, add, remove, duplicate, morph, melt, or teleport objects. Do not move the camera or show text. The elevated rigid objects fall under gravity, collide with lower objects and the platform, bounce, rotate, or tumble only as their shapes and contacts allow, and begin to settle. Preserve object identity and realistic collision order throughout.",
+      "datasets": [
+        "falling_objects"
+      ],
+      "sample_count": 128,
+      "source_file": "rigid_transfer384_final_20260911/RIGID_TRANSFER384_PROMPT_AUDIT_20260910.jsonl"
+    },
+    {
+      "version": "rigid_base",
+      "prompt": "Continue exactly from the supplied first frame as a photorealistic fixed-camera rigid-body simulation. The transferred surface appearance already visible in the first frame is final: preserve every object's exact color, material, texture, shape, size, identity, and initial position. Preserve the platform or ramp appearance, background, lighting, shadows, camera viewpoint, framing, and scene layout. Use realistic gravity, inertia, collision, friction, restitution, and contact. Keep textures attached to their objects during motion. Do not recolor, restyle, add, remove, duplicate, morph, melt, or teleport objects. Do not move the camera or show text. The rigid object on the inclined ramp moves downhill under gravity, rolling, sliding, or tumbling according to its shape, then collides naturally with the other object and/or platform. Preserve realistic momentum transfer, rotation, contact, and settling.",
+      "datasets": [
+        "rolling_objects"
+      ],
+      "sample_count": 128,
+      "source_file": "rigid_transfer384_final_20260911/RIGID_TRANSFER384_PROMPT_AUDIT_20260910.jsonl"
+    },
+    {
+      "version": "cosmos_guarded_motion_v2",
+      "prompt": "Generate the immediate physical continuation of the supplied frame. The camera remains completely fixed. There are exactly 2 rigid objects in the scene, all already visible in the input; only these existing objects may move. Keep their current appearance, shape, size and identity. Keep the platform, ramp, background and lighting unchanged. Do not create any additional object, domino, person, hand, tool, bottle, container, text or marking. Do not duplicate, replace, morph, melt or teleport anything. Visible rigid-body motion begins immediately after frame zero. The already leaning domino rotates toward the nearest upright domino and strikes it. The collision propagates sequentially through only the 2 existing dominoes; they topple under gravity and settle on the platform.",
+      "datasets": [
+        "dominoes"
+      ],
+      "sample_count": 48,
+      "source_file": "rigid_transfer384_final_20260911/RIGID_TRANSFER384_COSMOS3_V2_PROMPTS_20260910.jsonl"
+    },
+    {
+      "version": "cosmos_guarded_motion_v2",
+      "prompt": "Generate the immediate physical continuation of the supplied frame. The camera remains completely fixed. There are exactly 3 rigid objects in the scene, all already visible in the input; only these existing objects may move. Keep their current appearance, shape, size and identity. Keep the platform, ramp, background and lighting unchanged. Do not create any additional object, domino, person, hand, tool, bottle, container, text or marking. Do not duplicate, replace, morph, melt or teleport anything. Visible rigid-body motion begins immediately after frame zero. The already leaning domino rotates toward the nearest upright domino and strikes it. The collision propagates sequentially through only the 3 existing dominoes; they topple under gravity and settle on the platform.",
+      "datasets": [
+        "dominoes"
+      ],
+      "sample_count": 40,
+      "source_file": "rigid_transfer384_final_20260911/RIGID_TRANSFER384_COSMOS3_V2_PROMPTS_20260910.jsonl"
+    },
+    {
+      "version": "cosmos_guarded_motion_v2",
+      "prompt": "Generate the immediate physical continuation of the supplied frame. The camera remains completely fixed. There are exactly 4 rigid objects in the scene, all already visible in the input; only these existing objects may move. Keep their current appearance, shape, size and identity. Keep the platform, ramp, background and lighting unchanged. Do not create any additional object, domino, person, hand, tool, bottle, container, text or marking. Do not duplicate, replace, morph, melt or teleport anything. Visible rigid-body motion begins immediately after frame zero. The already leaning domino rotates toward the nearest upright domino and strikes it. The collision propagates sequentially through only the 4 existing dominoes; they topple under gravity and settle on the platform.",
+      "datasets": [
+        "dominoes"
+      ],
+      "sample_count": 40,
+      "source_file": "rigid_transfer384_final_20260911/RIGID_TRANSFER384_COSMOS3_V2_PROMPTS_20260910.jsonl"
+    },
+    {
+      "version": "cosmos_guarded_motion_v2",
+      "prompt": "Generate the immediate physical continuation of the supplied frame. The camera remains completely fixed. There are exactly 3 rigid objects in the scene, all already visible in the input; only these existing objects may move. Keep their current appearance, shape, size and identity. Keep the platform, ramp, background and lighting unchanged. Do not create any additional object, domino, person, hand, tool, bottle, container, text or marking. Do not duplicate, replace, morph, melt or teleport anything. Visible rigid-body motion begins immediately after frame zero. The elevated objects visibly descend under gravity. The 3 existing objects collide with one another and the platform, bounce or rotate only as their shapes allow, and then begin to settle.",
+      "datasets": [
+        "falling_objects"
+      ],
+      "sample_count": 56,
+      "source_file": "rigid_transfer384_final_20260911/RIGID_TRANSFER384_COSMOS3_V2_PROMPTS_20260910.jsonl"
+    },
+    {
+      "version": "cosmos_guarded_motion_v2",
+      "prompt": "Generate the immediate physical continuation of the supplied frame. The camera remains completely fixed. There are exactly 2 rigid objects in the scene, all already visible in the input; only these existing objects may move. Keep their current appearance, shape, size and identity. Keep the platform, ramp, background and lighting unchanged. Do not create any additional object, domino, person, hand, tool, bottle, container, text or marking. Do not duplicate, replace, morph, melt or teleport anything. Visible rigid-body motion begins immediately after frame zero. The elevated objects visibly descend under gravity. The 2 existing objects collide with one another and the platform, bounce or rotate only as their shapes allow, and then begin to settle.",
+      "datasets": [
+        "falling_objects"
+      ],
+      "sample_count": 72,
+      "source_file": "rigid_transfer384_final_20260911/RIGID_TRANSFER384_COSMOS3_V2_PROMPTS_20260910.jsonl"
+    },
+    {
+      "version": "cosmos_guarded_motion_v2",
+      "prompt": "Generate the immediate physical continuation of the supplied frame. The camera remains completely fixed. There are exactly 2 rigid objects in the scene, all already visible in the input; only these existing objects may move. Keep their current appearance, shape, size and identity. Keep the platform, ramp, background and lighting unchanged. Do not create any additional object, domino, person, hand, tool, bottle, container, text or marking. Do not duplicate, replace, morph, melt or teleport anything. Visible rigid-body motion begins immediately after frame zero. The existing object positioned on the inclined ramp visibly moves downhill along the ramp under gravity, then collides with the other existing object. The two objects move according to contact and momentum and begin to settle.",
+      "datasets": [
+        "rolling_objects"
+      ],
+      "sample_count": 128,
+      "source_file": "rigid_transfer384_final_20260911/RIGID_TRANSFER384_COSMOS3_V2_PROMPTS_20260910.jsonl"
+    }
+  ]
+}
