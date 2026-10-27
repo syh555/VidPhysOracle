@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts/generation'))
 SPEC = importlib.util.spec_from_file_location('generation_runner', ROOT / 'scripts/generation/runner.py')
 runner = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(runner)
@@ -41,6 +42,21 @@ class ProtocolTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn('PLAN case_00', result.stdout)
             self.assertFalse((self.root / 'predictions').exists())
+
+    def test_all_seven_dataset_cli_and_limit(self):
+        inventory = [dict(sample_id='dominoes_0000', scenario='rigid-dominoes',
+                          reference_video='frame.png', reference_sample_dir='reference',
+                          prompt='prompt', transfer_videos=['frame.png', 'second.png'])]
+        (self.root / 'second.png').write_bytes(b'second input')
+        (self.root / 'manifest.json').write_text(json.dumps(inventory))
+        for model in runner.MODELS:
+            command = self.command(model)
+            i = command.index('--manifest')
+            command[i:i+2] = ['--dataset', 'example', '--scenario', 'dominoes', '--input', 'transfer']
+            result = subprocess.run(command + ['--limit', '1', '--dry-run'], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.count('PLAN '), 1)
+        self.save()
 
     def test_bad_manifests_rejected(self):
         for changes in [dict(sample_id='../escape'), dict(first_frame='../frame.png'), dict(seed=None),
@@ -85,6 +101,76 @@ class ProtocolTests(unittest.TestCase):
             with patch.object(runner, 'video_info', return_value=info):
                 with self.assertRaises(ValueError):
                     runner.validate_video('video.mp4', config)
+
+
+class SelectionTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.repo = Path(self.tmp.name)
+        self.data = self.repo / 'example_data'
+        self.data.mkdir()
+        (self.data / 'ref').mkdir()
+        self.rows = [dict(sample_id='dominoes_0000', scenario='rigid-dominoes',
+                          reference_video='ref/render.mp4', reference_sample_dir='ref',
+                          transfer_video='transfer.mp4', prompt='original prompt', seed=23)]
+        self.args = types.SimpleNamespace(dataset='example', scenario='dominoes', input='auto', data_root=None)
+        self.save()
+
+    def save(self):
+        (self.data / 'manifest.json').write_text(json.dumps(self.rows))
+
+    def select(self):
+        from selection import select_tasks
+        return select_tasks(self.args, self.repo)
+
+    def test_raw_transfer_auto_and_prompt_preservation(self):
+        for mode, expected in [('auto', 'transfer.mp4'), ('transfer', 'transfer.mp4'), ('raw', 'ref/render.mp4')]:
+            self.args.input = mode
+            root, jobs = self.select()
+            self.assertEqual(root, self.data)
+            self.assertEqual(jobs[0]['conditioning_video'], expected)
+            self.assertEqual(jobs[0]['prompt'], 'original prompt')
+            self.assertEqual(jobs[0]['seed'], 23)
+            self.assertEqual(jobs[0]['reference_sample_dir'], 'ref')
+
+    def test_missing_transfer_fallback_is_explicit(self):
+        del self.rows[0]['transfer_video']
+        self.save()
+        self.assertEqual(self.select()[1][0]['input_variant'], 'raw')
+        self.args.input = 'transfer'
+        with self.assertRaisesRegex(ValueError, 'no retained transfer'):
+            self.select()
+
+    def test_named_variants_and_stable_task_seeds(self):
+        self.rows[0].pop('transfer_video')
+        self.rows[0].pop('seed')
+        self.rows[0]['transfer_videos'] = ['variants/black_disc.mp4', 'variants/red_band.mp4']
+        self.save()
+        first = self.select()[1]
+        self.assertEqual(len(first), 2)
+        self.assertNotEqual(first[0]['sample_id'], first[1]['sample_id'])
+        self.rows[0]['transfer_videos'].reverse()
+        self.save()
+        self.assertEqual(first, self.select()[1])
+
+    def test_full_cannot_use_example_inventory(self):
+        self.rows[0]['purpose'] = 'illustrative example; not official split'
+        self.save()
+        self.args.dataset = 'full'
+        self.args.data_root = self.data
+        with self.assertRaisesRegex(ValueError, 'illustrative'):
+            self.select()
+
+    def test_scenario_filter_and_missing_prompt(self):
+        self.args.scenario = 'u_connector'
+        with self.assertRaisesRegex(ValueError, 'No u_connector'):
+            self.select()
+        self.args.scenario = 'dominoes'
+        self.rows[0].pop('prompt')
+        self.save()
+        with self.assertRaisesRegex(ValueError, 'missing generation prompt'):
+            self.select()
 
 
 if __name__ == '__main__':

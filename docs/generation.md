@@ -22,7 +22,7 @@ Checkpoint filenames and model API calls are explicit in `scripts/generation/bac
 
 ## Manifest and data paths
 
-Keep the existing raw and transfer layouts. A generation manifest is a nonempty JSON list with one record per generation task:
+The local data layout is `MATERIAL/SCENARIO/SOURCE_ID/reference/` and optional `transfer/VARIANT.mp4`. Preserve raw reference internals. A generation manifest is a nonempty JSON list with one record per generation task:
 
 ```json
 [
@@ -30,9 +30,9 @@ Keep the existing raw and transfer layouts. A generation manifest is a nonempty 
     "sample_id": "dominoes_0000_appearance_00",
     "source_scene_id": "dominoes_0000",
     "material": "rigid",
-    "conditioning_video": "transfer/rigid/rigid-dominoes/dominoes_0000_appearance_00.mp4",
+    "conditioning_video": "rigid/dominoes/dominoes_0000/transfer/appearance_00.mp4",
     "conditioning_transform": "pad_1280x704_to_1280x720",
-    "reference_sample_dir": "Raw/rigid-dominoes/dominoes_0000",
+    "reference_sample_dir": "rigid/dominoes/dominoes_0000/reference",
     "prompt": "A documented generation prompt for this instance.",
     "seed": 42
   }
@@ -47,18 +47,55 @@ Supply exactly one of `conditioning_video` or `first_frame`. Video mode extracts
 
 ## Run
 
-From the VidPhysOracle repository root, first validate input paths and checkpoint-directory existence without importing GPU frameworks:
+Choose one scenario and a dataset. For a local sample run:
 
 ```bash
 python scripts/generation/generate_wan22_ti2v.py \
-  --manifest manifests/generation.examples.json \
-  --data-root data \
+  --dataset example \
+  --scenario dominoes \
   --model-path /path/to/Wan2.2-TI2V-5B \
-  --runtime-root /path/to/DiffSynth-Studio \
-  --limit 1 --dry-run
+  --input auto \
+  --output-root predictions/demo \
+  --limit 1
 ```
 
-Remove `--dry-run` to generate. Start with `--limit 1` in each model's actual GPU environment. Change the entry point and checkpoint path for other models; omit `--runtime-root` when the framework is already installed. Select a GPU with your runtime's device environment (for example `CUDA_VISIBLE_DEVICES=0`). Generation configs are stored in `configs/generation/`; `--config path.json` replaces the entire config. Keep model weights outside the repository.
+For the full dataset, change `--dataset example` to `--dataset full`. All seven entry points accept the same selection arguments. Model runtimes must already be installed in the active environment; `--runtime-root` remains an advanced option for a local framework checkout.
+
+| Common option | Meaning | Default |
+| --- | --- | --- |
+| `--dataset` | `example` uses `example_data/`; `full` uses `data/` | Required unless using advanced `--manifest` |
+| `--scenario` | One of the twelve scenario identifiers below | Required with `--dataset` |
+| `--model-path` | Existing local checkpoint directory | Required |
+| `--input` | `raw`, `transfer`, or `auto` | `auto` |
+| `--output-root` | Output root, followed by model key and task ID | `predictions/` |
+| `--limit` | First N tasks in deterministic order, including already completed tasks | `0`: all selected tasks |
+
+Supported scenario identifiers:
+
+```text
+falling_objects                 rolling_objects                  dominoes
+falling_objects_on_soft_pad      gravity_draping_flag              gravity_tightening_soft_rope
+rigid_objects_in_water_tank      draining_tank                     u_connector
+gas_smoke_stack                  impact_smoke_dispersion           gas_flame_heating
+```
+
+`raw` selects the raw first frame. `transfer` requires a retained transfer for every selected source instance and errors rather than falling back. `auto` uses retained transfer when listed, otherwise raw. When a source lists multiple `transfer_videos`, every listed variant becomes a distinct generation task, sorted by relative path; `--limit` counts these final tasks, not source instances. A single `transfer_video` lists one task. The published manifest defines the evaluation variants; the runner never selects a best-looking output.
+
+Download the example dataset to the repository root:
+
+```bash
+hf download VidPhysOracle/example_data --repo-type dataset --local-dir example_data
+```
+
+The full dataset should be downloaded into `data/` when published. Both roots require `manifest.json`. The example selector temporarily recognizes the earlier illustrative inventory in `data/` if `example_data/` is absent, printing a compatibility notice; `full` refuses to treat that illustrative inventory as the full benchmark.
+
+The inventory has one record per source instance, with `sample_id`, `scenario`, `reference_video` (or `raw_video`), `reference_sample_dir`, and optional retained `transfer_video` or `transfer_videos`. Paths are relative to the chosen dataset root. For the full dataset each record must also provide its approved generation `prompt`; optional `seed` fixes its seed. Without `seed`, the selector derives a deterministic seed from the final task ID, independent of task order and resume state. This new seed policy is not claimed to reproduce historical runs. The example set uses the explicitly nonofficial prompt mapping in `manifests/generation.examples.json` when its inventory has no prompt. Full data never falls back to demonstration prompts.
+
+For transfer inputs, the inventory may override `transfer_conditioning_transform` (default: `pad_1280x704_to_1280x720`); raw uses `raw_conditioning_transform` (default: `identity`). These options only choose generation conditioning. `reference_sample_dir` stays unchanged, so switching raw/transfer does not silently change the physical scoring reference.
+
+Add `--dry-run` to validate selection, data paths, and checkpoint-directory existence without loading GPU frameworks. Start with `--limit 1` in each model's actual GPU environment. `--data-root` overrides the dataset directory. Advanced users can instead supply `--manifest` and `--data-root` with the explicit task schema above; do not combine that mode with `--dataset`, `--scenario`, or `--input`.
+
+Generation configs are stored in `configs/generation/`; `--config path.json` replaces the entire config. Select a GPU using the runtime's device environment, such as `CUDA_VISIBLE_DEVICES=0`. Keep model weights outside the repository.
 
 | Model key | Width × height | Frames | FPS | Steps | Guidance |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -85,7 +122,7 @@ Metadata records the original manifest row, source-file hash, transformed condit
 
 Resume requires matching recorded input/configuration and output hash. Actual inference also decodes existing videos before skipping them. Incompatible or incomplete existing results are never overwritten; move them aside or use a fresh `--output-root`. Failed samples receive `failure.json`; an interrupted process may leave `.generation.lock`, which should only be removed after confirming no worker is active. No best-of-seed selection or replacement of generated first frames is performed.
 
-Pass `generated.mp4` as the candidate and the explicitly chosen reference directory as `gt_sample_dir` to [worldModelMetric](https://github.com/DacianShaw/worldModelMetric). A generation manifest is not itself an evaluator manifest. The recovered rigid scripts use transfer-derived conditioning but raw simulation references; the final benchmark must explicitly fix reference annotation provenance and spatial mapping. This change adds generation only, not an automated evaluator/aggregation wrapper. Metric setup remains documented upstream.
+Pass `generated.mp4` as the candidate and the explicitly chosen reference directory as `gt_sample_dir` to [worldModelMetric](https://github.com/DacianShaw/worldModelMetric). A generation manifest is not itself an evaluator manifest. The recovered rigid scripts use transfer-derived conditioning but raw simulation references; the final benchmark must explicitly fix reference annotation provenance and spatial mapping. Use the [evaluation wrapper](evaluation.md) to invoke the evaluator and summarize saved predictions. Metric environment/model setup remains documented upstream.
 
 ## Paper settings and unspecified inputs
 

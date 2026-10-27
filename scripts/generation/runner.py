@@ -5,6 +5,7 @@ import importlib.metadata
 import json
 import math
 import re
+import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -39,9 +40,9 @@ def safe_id(value):
     return value
 
 
-def load_jobs(args, config):
+def load_jobs(args, config, rows=None):
     root = args.data_root.resolve()
-    rows = read_json(args.manifest)
+    rows = read_json(args.manifest) if rows is None else rows
     if not isinstance(rows, list) or not rows:
         raise ValueError('Manifest must be a nonempty JSON list')
     seen = set()
@@ -139,8 +140,13 @@ def main(model=None):
     parser = argparse.ArgumentParser(description=__doc__)
     if model is None:
         parser.add_argument('--model', required=True, choices=MODELS)
-    parser.add_argument('--manifest', type=Path, required=True)
-    parser.add_argument('--data-root', type=Path, default=REPO / 'data/benchmark')
+    from selection import SCENARIOS, select_tasks
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument('--dataset', choices=('example', 'full'), help='example_data/ or data/')
+    source.add_argument('--manifest', type=Path, help='Advanced: explicit generation manifest')
+    parser.add_argument('--scenario', choices=SCENARIOS, help='One of the twelve scenarios; required with --dataset')
+    parser.add_argument('--input', choices=('raw', 'transfer', 'auto'), default='auto', help='Conditioning video selection (default: auto)')
+    parser.add_argument('--data-root', type=Path, help='Advanced: override dataset root')
     parser.add_argument('--model-path', type=Path, required=True)
     parser.add_argument('--runtime-root', type=Path, help='Optional local framework checkout added to Python import path')
     parser.add_argument('--output-root', type=Path, default=REPO / 'predictions')
@@ -162,7 +168,16 @@ def main(model=None):
             raise ValueError(f'Config {key} must be a positive integer')
     if (config['num_frames'] - 1) % 4:
         raise ValueError('num_frames must be 4n+1 for these adapters')
-    jobs = load_jobs(args, config)
+    if args.dataset:
+        if not args.scenario:
+            parser.error('--scenario is required with --dataset')
+        args.data_root, rows = select_tasks(args, REPO)
+    else:
+        if args.scenario or any(x == '--input' or x.startswith('--input=') for x in sys.argv):
+            parser.error('--scenario/--input require --dataset; explicit manifests already fix inputs')
+        args.data_root = args.data_root or REPO / 'data'
+        rows = None
+    jobs = load_jobs(args, config, rows)
     pending = []
     for job in jobs:
         source, row, contract, fingerprint, out = job

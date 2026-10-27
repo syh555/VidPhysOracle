@@ -5,3 +5,6 @@ results/
 data/
 .DS_Store
 
+example_data/
+data/
+/worldModelMetric/

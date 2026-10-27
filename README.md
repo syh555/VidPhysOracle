@@ -95,7 +95,17 @@ Per-scenario / per-material summaries → Model evaluation report
 
 ### 1. Select benchmark data
 
-The [`data/`](data/) directory provides one example from each of the twelve scenario families. Use the [manifest](data/manifest.json) to locate the reference video and paired appearance variant, and read the [sample inventory](data/README.md) for annotation availability.
+From the **VidPhysOracle repository root**, download the twelve-scenario examples into **`example_data/`** (excluded from Git):
+
+```bash
+hf download VidPhysOracle/example_data \
+  --repo-type dataset \
+  --local-dir ./example_data
+```
+
+The downloaded files should be located at `example_data/manifest.json`, `example_data/rigid/`, `example_data/soft/`, `example_data/liquid/`, and `example_data/gas/`. Use `--dataset example` to load this directory.
+
+The downloaded `manifest.json` locates raw references and retained appearance variants. Read its `README.md` for annotation availability. The complete dataset will use the separate `data/` directory. Both directories follow the same inventory contract.
 
 For each instance, retain:
 
@@ -109,6 +119,20 @@ The current examples contain source videos and available annotations, but do not
 Appearance-transfer videos illustrate visual variants. They are not benchmark model predictions. Evaluating appearance-conditioned inputs additionally requires an explicit mapping to compatible references and annotations. Seven examples include retained transfer videos. Water tank, U connector, and the three gas scenarios contain raw data only; gas examples include per-object opacity annotations.
 
 ### 2. Generate video predictions
+
+Use `--dataset example` for samples downloaded to `example_data/`, or `--dataset full` for the complete dataset in `data/`. Select one of the twelve scenarios and choose `raw`, `transfer`, or `auto` conditioning:
+
+```bash
+python scripts/generation/generate_wan22_ti2v.py \
+  --dataset example \
+  --scenario dominoes \
+  --model-path /path/to/Wan2.2-TI2V-5B \
+  --input auto \
+  --output-root predictions/demo \
+  --limit 1
+```
+
+All seven model entry points accept these options. `auto` uses retained transfer inputs where available and raw otherwise; `transfer` errors if no retained transfer is listed. Add `--dry-run` for a CPU-only path/selection check. `--limit` counts final generation tasks, including individual appearance variants. See the [generation guide](docs/generation.md) for the twelve scenario identifiers and dataset-manifest requirements.
 
 Use the [seven-model generation guide](docs/generation.md). A demonstration manifest is provided at [`manifests/generation.examples.json`](manifests/generation.examples.json); it is not the official paper evaluation split.
 
@@ -137,16 +161,36 @@ Check object identities, observation coverage, temporal sampling, and reference 
 
 ### 4. Evaluate generated videos
 
-Use **[worldModelMetric](https://github.com/DacianShaw/worldModelMetric)** for environment/model configuration and evaluation. Its tutorials are the source of installation and command instructions:
+The unified entry point [`scripts/evaluate.py`](scripts/evaluate.py) reads saved generation metadata, pairs predictions with their recorded simulation references, invokes [worldModelMetric](https://github.com/DacianShaw/worldModelMetric), and summarizes the available scores. Follow the **worldModelMetric README** for environment/model setup and input requirements.
 
-- [Environment installation and model dependencies](https://github.com/DacianShaw/worldModelMetric#install-and-test)
-- [Single-instance evaluation](https://github.com/DacianShaw/worldModelMetric#evaluate-locally)
-- [Batch evaluation and output files](https://github.com/DacianShaw/worldModelMetric#batch-evaluation-and-outputs)
-- [Metric definitions and protocols](https://github.com/DacianShaw/worldModelMetric/blob/main/docs/metrics.md)
+Clone worldModelMetric **inside this repository**, at `VidPhysOracle/worldModelMetric/`. Run this command from the VidPhysOracle repository root:
 
-Create an evaluation manifest for each material/model combination using the evaluator's documented fields. Keep generated predictions as candidate inputs and simulation data as references. Run each evaluation into a fresh output directory and retain the per-instance JSON, diagnostics, configuration, and evaluator revision.
+```bash
+git clone https://github.com/DacianShaw/worldModelMetric.git worldModelMetric
+```
+
+The directory layout should be:
+
+```text
+VidPhysOracle/
+├── scripts/
+├── example_data/
+└── worldModelMetric/
+```
+
+The evaluation script uses `worldModelMetric/` by default, so `--metric-root` can be omitted. This external checkout is excluded from Git. Follow the worldModelMetric README to configure its environment. Then, from the **VidPhysOracle repository root**, in the metric environment:
+
+```bash
+python scripts/evaluate.py \
+  --predictions-root predictions/demo/wan22_ti2v \
+  --output-root results/demo/wan22_ti2v
+```
+
+The default SAM 2 config is `configs/sam2.1/sam2.1_hiera_l.yaml` (SAM 2.1 Hiera Large), as illustrated in worldModelMetric’s smoke guide; use matching weights or override `--sam2-model-cfg`. This wrapper defaults to `worldModelMetric/checkpoints/sam2.1_hiera_large.pt`; with `--rigid-ate`, CoTracker defaults to `worldModelMetric/checkpoints/scaled_offline.pth`. Place downloaded weights there or override the checkpoint arguments. These local weight locations are this repository’s convention, not paths mandated by upstream, and no weights are downloaded automatically. Alternatively use `--masks-root` for prepared candidate masks. Add `--data-root example_data` when moving the generation run to a new machine, or `--dry-run` to inspect commands and paths. See the [evaluation guide](docs/evaluation.md) for expected directories, material-specific options and validity handling. Raw/transfer selection is inherited from generation, not selected again here. Reference annotations must satisfy the upstream contract; running generation successfully does not ensure every total can be computed.
 
 ### 5. Summarize model scores
+
+The same evaluation command writes `per_sample.json`, `per_scenario.csv`, and `summary.json` under the selected output root; original upstream diagnostics are kept under `per_sample/TASK_ID/`. No separate aggregation command is required. These are local summaries over discovered outputs, not a certified overall leaderboard score.
 
 Collect the per-instance results and report performance by scenario and material. Raw measurements and composite scores are different outputs; a requested composite may be unavailable when its required observations are missing.
 
