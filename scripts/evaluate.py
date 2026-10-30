@@ -64,6 +64,30 @@ def discover(args):
         ref = (args.data_root.resolve() / row['reference_sample_dir']).resolve() if args.data_root else Path(data['reference_sample_dir']).resolve()
         if args.data_root and not ref.is_relative_to(args.data_root.resolve()):
             raise ValueError('Reference path escapes --data-root')
+        variant = row.get('input_variant')
+        if variant is None:
+            conditioning = Path(row.get('conditioning_video', ''))
+            variant = 'transfer' if 'transfer' in conditioning.parts else 'raw'
+        visual = None
+        if variant == 'transfer':
+            relative = row.get('evaluation_reference_video', row.get('conditioning_video'))
+            if not relative:
+                raise ValueError(f'{task}: transfer task is missing its reference video path')
+            if args.data_root:
+                data_root = args.data_root.resolve()
+            elif data.get('data_root'):
+                data_root = Path(data['data_root']).resolve()
+            else:
+                # Older generation metadata stores the absolute Raw directory.
+                suffix = Path(row['reference_sample_dir'])
+                if suffix.is_absolute() or tuple(ref.parts[-len(suffix.parts):]) != suffix.parts:
+                    raise ValueError(f'{task}: supply --data-root to resolve transfer reference')
+                data_root = ref
+                for _ in suffix.parts:
+                    data_root = data_root.parent
+            visual = (data_root / relative).resolve()
+            if Path(relative).is_absolute() or not visual.is_relative_to(data_root):
+                raise ValueError('Transfer reference escapes data root')
         error = None
         if not video.is_file():
             error = 'missing_prediction'
@@ -71,11 +95,17 @@ def discover(args):
             error = 'prediction_hash_mismatch'
         elif not ref.is_dir():
             error = 'missing_reference'
+        elif visual is not None and not visual.is_file():
+            error = 'missing_transfer_reference'
+        elif visual is not None and digest(visual) != data.get('conditioning_sha256'):
+            error = 'transfer_reference_hash_mismatch'
         elif row.get('reference_annotations_available') is False:
             error = 'missing_reference_annotations'
         jobs.append(dict(task_id=task, source_scene_id=row.get('source_scene_id', task),
-                         material=material, scenario=scenario, input_variant=row.get('input_variant', 'unspecified'),
-                         video=video, reference=ref, generation_metadata=data, error=error))
+                         material=material, scenario=scenario, input_variant=variant,
+                         video=video, reference=ref, visual_reference=visual,
+                         reference_protocol='transfer_rgb_raw_annotations_v1' if visual else 'raw_reference_v1',
+                         generation_metadata=data, error=error))
     if not jobs:
         raise ValueError('No saved generation tasks found; point --predictions-root at a single model directory')
     models = {j['generation_metadata']['model'] for j in jobs if 'generation_metadata' in j}
@@ -88,7 +118,7 @@ def command(args, job, output):
     script = args.metric_root / SPECS[job['material']][0]
     if not script.is_file():
         raise FileNotFoundError(script)
-    cmd = [str(args.metric_python), str(script.resolve()), '--gt_sample_dir', str(job['reference']),
+    cmd = [str(args.metric_python), str(script.resolve()), '--gt_sample_dir', str(job.get('evaluation_reference', job['reference'])),
            '--pred_video', str(job['video']), '--output_dir', str(output),
            '--rollout_start_frame', '1', '--spatial_policy', args.spatial_policy]
     if args.masks_root:
@@ -124,6 +154,9 @@ def result_record(job, summary):
     score = summary.get(key)
     valid = summary.get(key + '_valid') is True and finite(score)
     return {k: job[k] for k in ('task_id', 'source_scene_id', 'material', 'scenario', 'input_variant')} | {
+        'reference_protocol': job.get('reference_protocol', 'legacy_unspecified'),
+        'raw_reference': str(job['reference']),
+        'visual_reference': str(job.get('visual_reference') or job['reference']),
         'status': 'completed', 'score_field': key, 'score': score if valid else None,
         'score_valid': valid,
         'reason': summary.get(key + '_reason', 'ok' if valid else 'total_unavailable_or_invalid'),
@@ -141,7 +174,7 @@ def aggregate(records):
         groups.setdefault(group, []).append(row)
     result = []
     for (material, scenario, variant), rows in sorted(groups.items()):
-        protocols = {json.dumps([r.get('protocol'), r.get('preprocessing_protocol'), r.get('score_protocol'), r.get('generation_config')], sort_keys=True)
+        protocols = {json.dumps([r.get('protocol'), r.get('preprocessing_protocol'), r.get('score_protocol'), r.get('generation_config'), r.get('reference_protocol')], sort_keys=True)
                      for r in rows if r['status'] == 'completed'}
         sources = {}
         for row in rows:
@@ -202,11 +235,20 @@ def main():
     for job in jobs:
         if job.get('error'):
             failures = True
-            records.append({k: v for k, v in job.items() if k not in ('generation_metadata', 'video', 'reference')} |
+            records.append({k: v for k, v in job.items() if k not in ('generation_metadata', 'video', 'reference', 'visual_reference')} |
                            {'status': 'failed', 'score': None, 'score_valid': False, 'reason': job['error']})
             print('INVALID', job['task_id'], job['error'])
             continue
         output = root / 'per_sample' / job['task_id']
+        prepare_cmd = None
+        if job['visual_reference'] is not None:
+            job['evaluation_reference'] = output / '_reference'
+            prepare_cmd = [str(args.metric_python), str(ROOT/'scripts/prepare_evaluation_reference.py'),
+                           '--metric-root', str(args.metric_root), '--raw-reference', str(job['reference']),
+                           '--transfer-video', str(job['visual_reference']),
+                           '--output', str(job['evaluation_reference']), '--transform',
+                           job['generation_metadata']['sample'].get('conditioning_transform', 'identity')]
+            print('PREPARE_REFERENCE', job['task_id'], json.dumps(prepare_cmd))
         cmd = command(args, job, output)
         print('EVALUATE', job['task_id'], json.dumps(cmd))
         if args.dry_run:
@@ -214,9 +256,16 @@ def main():
         # Fresh outputs prevent stale evaluator artifacts from masquerading as new results.
         output.mkdir(parents=True, exist_ok=False)
         write_json(output / 'invocation.json', {'command': cmd, 'evaluator_source_sha256': code_hash,
+                   'reference_preparation_command': prepare_cmd,
+                   'reference_preparer_sha256': digest(ROOT/'scripts/prepare_evaluation_reference.py'),
+                   'reference_protocol': job['reference_protocol'],
+                   'raw_reference': str(job['reference']),
+                   'visual_reference': str(job['visual_reference']) if job['visual_reference'] else None,
                    'wrapper_source_sha256': digest(__file__), 'generation_fingerprint': job['generation_metadata']['fingerprint']})
         try:
             with (output / 'evaluation.log').open('w') as log:
+                if prepare_cmd:
+                    subprocess.run(prepare_cmd, stdout=log, stderr=subprocess.STDOUT, check=True)
                 subprocess.run(cmd, cwd=args.metric_root, stdout=log, stderr=subprocess.STDOUT, check=True)
             summary_file = output / SPECS[job['material']][1]
             summary = json.loads(summary_file.read_text())

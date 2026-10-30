@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location('evaluation_wrapper', ROOT / 'scripts/evaluate.py')
@@ -37,6 +38,49 @@ class EvaluationTests(unittest.TestCase):
         self.assertEqual(result['reason'], 'mixed_protocols')
         b['input_variant'] = 'raw'
         self.assertEqual(len(evaluation.aggregate([a, b])), 2)
+
+    def test_transfer_reference_relocation_and_integrity(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            root = base/'relocated'
+            raw = root/'raw/rigid/dominoes/dominoes_0000'
+            raw.mkdir(parents=True)
+            transfer = root/'transfer/rigid/dominoes/dominoes_0000/appearance_00.mp4'
+            transfer.parent.mkdir(parents=True)
+            transfer.write_bytes(b'original transfer')
+            task = 'dominoes_0000__transfer'
+            folder = base/'predictions/model'/task
+            folder.mkdir(parents=True)
+            video = folder/'generated.mp4'
+            video.write_bytes(b'prediction')
+            metadata = dict(model='model', reference_sample_dir='/old/raw',
+                            data_root='/old/root', conditioning_sha256=evaluation.digest(transfer),
+                            video_sha256=evaluation.digest(video), sample=dict(
+                                sample_id=task, source_scene_id='dominoes_0000', material='rigid',
+                                scenario='dominoes', input_variant='transfer',
+                                reference_sample_dir=str(raw.relative_to(root)),
+                                conditioning_video=str(transfer.relative_to(root))))
+            (folder/'generation_metadata.json').write_text(json.dumps(metadata))
+            args = SimpleNamespace(predictions_root=folder.parent, data_root=root, scenario=None, limit=0)
+            job = evaluation.discover(args)[0]
+            self.assertIsNone(job['error'])
+            self.assertEqual(job['reference'], raw.resolve())
+            self.assertEqual(job['visual_reference'], transfer.resolve())
+            self.assertEqual(job['reference_protocol'], 'transfer_rgb_raw_annotations_v1')
+            # Legacy metadata can recover the original data root from the Raw suffix.
+            metadata.pop('data_root')
+            metadata['reference_sample_dir'] = str(raw)
+            (folder/'generation_metadata.json').write_text(json.dumps(metadata))
+            args.data_root = None
+            self.assertEqual(evaluation.discover(args)[0]['visual_reference'], transfer.resolve())
+            transfer.write_bytes(b'tampered')
+            self.assertEqual(evaluation.discover(args)[0]['error'], 'transfer_reference_hash_mismatch')
+
+    def test_reference_protocols_cannot_be_silently_mixed(self):
+        a, b = self.record('a', 'a', 10), self.record('b', 'b', 20)
+        a['reference_protocol'] = 'transfer_rgb_raw_annotations_v1'
+        b['reference_protocol'] = 'raw_reference_v1'
+        self.assertEqual(evaluation.aggregate([a,b])[0]['reason'], 'mixed_protocols')
 
     def test_external_cli_handoff_and_summary(self):
         with tempfile.TemporaryDirectory() as directory:

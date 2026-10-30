@@ -22,7 +22,7 @@ Checkpoint filenames and model API calls are explicit in `scripts/generation/bac
 
 ## Manifest and data paths
 
-The local data layout is `MATERIAL/SCENARIO/SOURCE_ID/reference/` and optional `transfer/VARIANT.mp4`. Preserve raw reference internals. A generation manifest is a nonempty JSON list with one record per generation task:
+The local data layout is `raw/MATERIAL/SCENARIO/SOURCE_ID/` and optional `transfer/MATERIAL/SCENARIO/SOURCE_ID/VARIANT.mp4`. Preserve raw reference internals. A generation manifest is a nonempty JSON list with one record per generation task:
 
 ```json
 [
@@ -30,9 +30,9 @@ The local data layout is `MATERIAL/SCENARIO/SOURCE_ID/reference/` and optional `
     "sample_id": "dominoes_0000_appearance_00",
     "source_scene_id": "dominoes_0000",
     "material": "rigid",
-    "conditioning_video": "rigid/dominoes/dominoes_0000/transfer/appearance_00.mp4",
+    "conditioning_video": "transfer/rigid/dominoes/dominoes_0000/appearance_00.mp4",
     "conditioning_transform": "pad_1280x704_to_1280x720",
-    "reference_sample_dir": "rigid/dominoes/dominoes_0000/reference",
+    "reference_sample_dir": "raw/rigid/dominoes/dominoes_0000",
     "prompt": "A documented generation prompt for this instance.",
     "seed": 42
   }

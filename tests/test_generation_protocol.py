@@ -133,6 +133,13 @@ class SelectionTests(unittest.TestCase):
             self.assertEqual(jobs[0]['prompt'], 'original prompt')
             self.assertEqual(jobs[0]['seed'], 23)
             self.assertEqual(jobs[0]['reference_sample_dir'], 'ref')
+            self.assertEqual(jobs[0]['material'], 'rigid')
+
+    def test_liquid_prefix_and_material_are_supported(self):
+        self.rows[0].update(sample_id='draining_tank_0010', scenario='liquid-draining_tank', material='liquid')
+        self.args.scenario = 'draining_tank'
+        self.save()
+        self.assertEqual(self.select()[1][0]['material'], 'liquid')
 
     def test_missing_transfer_fallback_is_explicit(self):
         del self.rows[0]['transfer_video']

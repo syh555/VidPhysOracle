@@ -73,6 +73,7 @@ def load_jobs(args, config, rows=None):
             'runtime_root': str(args.runtime_root.resolve()) if args.runtime_root else None,
             'sample': row, 'conditioning_sha256': digest(source),
             'reference_sample_dir': str(reference),
+            'data_root': str(root), 'conditioning_source': str(source),
         }
         fingerprint = hashlib.sha256(json.dumps(contract, sort_keys=True).encode()).hexdigest()
         out = args.output_root.resolve() / args.model / name

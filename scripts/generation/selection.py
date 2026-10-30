@@ -13,7 +13,7 @@ SCENARIOS = (
 
 def scenario_name(row):
     value = row.get('scenario', '')
-    for prefix in ('rigid-', 'soft-', 'fluid-', 'gas-'):
+    for prefix in ('rigid-', 'soft-', 'fluid-', 'liquid-', 'gas-'):
         if value.startswith(prefix):
             value = value[len(prefix):]
             break
@@ -78,6 +78,12 @@ def select_tasks(args, repo):
         if source_id in sources:
             raise ValueError(f'Duplicate source instance in dataset manifest: {source_id}')
         sources.add(source_id)
+        material = item.get('material')
+        if material is None:
+            prefix = item.get('scenario', '').split('-', 1)[0]
+            material = {'fluid': 'liquid'}.get(prefix, prefix)
+        if material not in ('rigid', 'soft', 'liquid', 'gas'):
+            raise ValueError(f'{source_id}: missing or unsupported material: {material}')
         raw = item.get('raw_video', item.get('reference_video'))
         ref = item.get('reference_sample_dir')
         if not raw or not ref:
@@ -110,12 +116,13 @@ def select_tasks(args, repo):
             if seed is None:
                 seed = int.from_bytes(hashlib.sha256(task_id.encode()).digest()[:4], 'big')
             rows.append(dict(
-                sample_id=task_id, source_scene_id=source_id, scenario=args.scenario,
+                sample_id=task_id, source_scene_id=source_id, scenario=args.scenario, material=material,
                 dataset=args.dataset, input_variant='transfer' if use_transfer else 'raw',
                 conditioning_video=video,
                 conditioning_transform=item.get('transfer_conditioning_transform',
                     'pad_1280x704_to_1280x720') if use_transfer else item.get('raw_conditioning_transform', 'identity'),
-                reference_sample_dir=ref, prompt=prompt, seed=seed,
+                reference_sample_dir=ref, reference_video=raw,
+                evaluation_reference_video=video, prompt=prompt, seed=seed,
                 reference_annotations_available=item.get('reference_annotations_available'),
                 selection_protocol='dataset_selection_v1',
                 prompt_source='dataset_manifest' if 'prompt' in item else 'example_demonstration',

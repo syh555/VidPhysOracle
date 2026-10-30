@@ -105,7 +105,7 @@ hf download VidPhysOracle/example_data \
 
 The downloaded files should be located at `example_data/manifest.json`, `example_data/rigid/`, `example_data/soft/`, `example_data/liquid/`, and `example_data/gas/`. Use `--dataset example` to load this directory.
 
-The downloaded `manifest.json` locates raw references and retained appearance variants. Read its `README.md` for annotation availability. The complete dataset will use the separate `data/` directory. Both directories follow the same inventory contract.
+The downloaded `manifest.json` locates raw references and retained appearance variants. Read its `README.md` for annotation availability. The complete dataset will use the separate `data/` directory. Both directories follow the same inventory contract. The restructured local examples use `raw/<material>/<scenario>/<sample_id>/` and `transfer/<material>/<scenario>/<sample_id>/`; this layout has not yet been uploaded to Hugging Face. Existing hosted examples may still use the earlier per-sample `reference/` and `transfer/` layout; paths are read from their manifest.
 
 For each instance, retain:
 
@@ -157,7 +157,7 @@ Preserve the predicted motion and timing when saving videos. Record whether fram
 
 Pair each predicted video with the matching simulation instance. Prepare candidate masks and, where required, tracks or depth using the **[worldModelMetric input guide](https://github.com/DacianShaw/worldModelMetric#repository-and-input-layout)**.
 
-Check object identities, observation coverage, temporal sampling, and reference compatibility before scoring. The supplied renderer masks need reviewed actor semantics. Full rigid scoring requires compatible 3D reference information; the bundled rigid example supports mask evaluation rather than the ATE-dependent total. Gas references include per-object opacity channels; interpret them using the evaluator’s smoke input contract.
+Check object identities, observation coverage, temporal sampling, and reference compatibility before scoring. The supplied renderer masks need reviewed actor semantics. Full rigid scoring requires compatible 3D reference information; the bundled rigid example supports mask evaluation rather than the ATE-dependent total. Gas references include per-object opacity channels; interpret them using the evaluator’s smoke input contract. For downloaded raw gas exports without canonical metadata, run `python scripts/prepare_gas_metadata.py --data-root example_data` once before evaluation; this preserves source files and adds the metadata index.
 
 ### 4. Evaluate generated videos
 
@@ -186,7 +186,7 @@ python scripts/evaluate.py \
   --output-root results/demo/wan22_ti2v
 ```
 
-The default SAM 2 config is `configs/sam2.1/sam2.1_hiera_l.yaml` (SAM 2.1 Hiera Large), as illustrated in worldModelMetric’s smoke guide; use matching weights or override `--sam2-model-cfg`. This wrapper defaults to `worldModelMetric/checkpoints/sam2.1_hiera_large.pt`; with `--rigid-ate`, CoTracker defaults to `worldModelMetric/checkpoints/scaled_offline.pth`. Place downloaded weights there or override the checkpoint arguments. These local weight locations are this repository’s convention, not paths mandated by upstream, and no weights are downloaded automatically. Alternatively use `--masks-root` for prepared candidate masks. Add `--data-root example_data` when moving the generation run to a new machine, or `--dry-run` to inspect commands and paths. See the [evaluation guide](docs/evaluation.md) for expected directories, material-specific options and validity handling. Raw/transfer selection is inherited from generation, not selected again here. Reference annotations must satisfy the upstream contract; running generation successfully does not ensure every total can be computed.
+The default SAM 2 config is `configs/sam2.1/sam2.1_hiera_l.yaml` (SAM 2.1 Hiera Large), as illustrated in worldModelMetric’s smoke guide; use matching weights or override `--sam2-model-cfg`. This wrapper defaults to `worldModelMetric/checkpoints/sam2.1_hiera_large.pt`; with `--rigid-ate`, CoTracker defaults to `worldModelMetric/checkpoints/scaled_offline.pth`. Place downloaded weights there or override the checkpoint arguments. These local weight locations are this repository’s convention, not paths mandated by upstream, and no weights are downloaded automatically. Alternatively use `--masks-root` for prepared candidate masks. Add `--data-root example_data` when moving the generation run to a new machine, or `--dry-run` to inspect commands and paths. See the [evaluation guide](docs/evaluation.md) for expected directories, material-specific options and validity handling. Raw/transfer selection is inherited from generation, not selected again here. Transfer-conditioned tasks use the matching transfer video as reference RGB and the corresponding Raw sample for physical annotations; Raw-conditioned tasks use Raw for both. The wrapper prepares a separate reference view under the result directory and records its time/space mapping without modifying source data. See the evaluation guide for the protocol and compatibility limits. Reference annotations must satisfy the upstream contract; running generation successfully does not ensure every total can be computed.
 
 ### 5. Summarize model scores
 

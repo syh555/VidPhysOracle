@@ -37,6 +37,18 @@ Point `--predictions-root` to **one model directory**, containing task subdirect
 
 The wrapper does not derive semantic reference masks, repair missing GT geometry, or prepare a canonical GT adapter. Existing renderer annotations must satisfy the upstream evaluator's actor semantics and input contract. A completed generation does not guarantee that reference annotations are valid for every metric.
 
+### Adapt raw gas metadata
+
+For a raw export with multiple scene JSONs and no canonical metadata, run:
+
+```bash
+python scripts/prepare_gas_metadata.py --data-root example_data
+```
+
+For the current local example folder, use `--data-root data`. The adapter reads runtime render settings, object IDs and pass metadata; checks complete opacity/RGB frame lists and opacity PNG headers; and writes `raw/<material>/<scenario>/<sample_id>/metadata.json`. Raw videos, pixels, and source scene JSONs remain unchanged. All selected samples are validated before any metadata is written. Existing differing metadata is never overwritten automatically.
+
+The explicit actor policies are container for smoke stack, impact_body for impact dispersion, and container + body for flame heating. Platform/background and the separate flame volume are excluded from the actor list. Inclusion declares potentially occluding actors; the evaluator then uses their opacity > 0.5 to determine excluded pixels. These are scenario-specific evaluation choices, not automatic inference of 3D visibility. The script does not install weights, generate prediction masks, or validate model rankings.
+
 ## Run with SAM 2 extraction
 
 Activate the worldModelMetric environment, then run from the VidPhysOracle checkout:
@@ -94,3 +106,15 @@ Coverage counts describe discovered generation directories only. Inputs never st
 ## Verification scope
 
 CPU tests cover all four evaluator CLI routes through subprocess fixtures, prediction integrity checks, fresh-output protection, source-level averaging, raw/transfer separation, invalid-score handling and protocol mismatch rejection. Real GPU segmentation/tracking and end-to-end official metric evaluation have not yet been run on the A800. No illustrative fixture score is a benchmark result.
+
+Gas adapter verification: all three bundled gas references have been loaded through the actual worldModelMetric `load_gt_sample` reader. The first two opacity and occluder frames were decoded through its OpenCV loaders, and the 48-frame RGB index was resolved for each sample. The adapter separately checked complete 48-frame opacity sequences and PNG dimensions/bit depth. This verifies reference compatibility for those reads, not segmentation quality or full model scoring.
+
+## Separate visual references and physical annotations
+
+Evaluation uses `transfer_rgb_raw_annotations_v1` for transfer-conditioned tasks: the exact conditioning transfer video provides reference RGB; the corresponding Raw sample still supplies object identities, masks, depth, opacity, camera and pose fields when available. Raw-conditioned tasks use `raw_reference_v1` unchanged. `--data-root` relocates both sources using saved relative paths. The transfer file is checked against the conditioning SHA-256 recorded at generation time; a missing or changed reference fails evaluation instead of falling back to Raw.
+
+The wrapper runs `scripts/prepare_evaluation_reference.py` in the metric Python environment and creates `per_sample/TASK_ID/_reference/`. This contains a canonical metadata view, symlinks to original Raw assets, and decoded transfer RGB. Source data is never overwritten. References use Raw timestamps with nearest-frame selection and must cover the complete Raw timeline. The saved generation conditioning transform is applied first (currently 1280×704 transfers are padded by 8 black pixels above and below to 1280×720), then RGB is bilinearly resized to the Raw annotation grid. Undeclared aspect-ratio mismatches fail. This deterministic mapping does not guarantee that appearance transfer preserved object geometry or motion; Raw annotations remain the physical target.
+
+`invocation.json` records both source paths, the reference protocol and preparation command; `_reference/reference_protocol.json` records transfer SHA-256, spatial mapping and selected frame indices. Per-sample summaries record the reference protocol and aggregation rejects mixed reference protocols. Some upstream metrics consume only physical annotations; supplying transfer RGB changes only components that actually use RGB. This is a local evaluation protocol change, not a claim that published results used this protocol.
+
+Older generation outputs must contain the original conditioning-video path and hash. For a moved dataset supply `--data-root`; otherwise an absent old Raw directory must be resolved explicitly. Outputs made before generation saved the material category need correction or regeneration before evaluation.
