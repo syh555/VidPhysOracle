@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-MODELS = ('wan22_ti2v', 'wan21_i2v', 'wan22_i2v', 'cosmos25', 'cosmos3', 'hunyuan15', 'cogvideox15')
+MODELS = ('wan22_ti2v',)
 
 
 def digest(path):
@@ -215,7 +215,7 @@ def main(model=None):
                 backend(image, row, temporary)
                 info = validate_video(temporary, config)
                 versions = {}
-                for package in ('torch', 'diffusers', 'diffsynth', 'fastvideo', 'transformers'):
+                for package in ('torch', 'diffsynth', 'transformers'):
                     try:
                         versions[package] = importlib.metadata.version(package)
                     except importlib.metadata.PackageNotFoundError:

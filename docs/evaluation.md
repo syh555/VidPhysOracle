@@ -4,6 +4,8 @@
 
 Clone the evaluator inside this repository, from the VidPhysOracle root:
 
+First follow the [metric environment and weight-download guide](installation.md#2-metric-evaluation-environment). Activate `vidphys-metric`, complete the worldModelMetric README installation and download the SAM 2 weights before inline segmentation. The guide includes official URLs, download commands and optional CoTracker setup. The evaluator clone below requires access if the repository is private; skip cloning again if you already completed that guide.
+
 ```bash
 git clone https://github.com/DacianShaw/worldModelMetric.git worldModelMetric
 ```
@@ -32,6 +34,8 @@ VidPhysOracle/
 These are this wrapper's local placement conventions. SAM 2 and CoTracker packages must still be installed according to worldModelMetric's tutorial. The checkpoint files alone do not install their Python packages. Override `--sam2-checkpoint`, `--sam2-model-cfg`, or `--cotracker-checkpoint` for different locations or compatible model variants. Weights for video generation are separate and remain specified by the generation command's `--model-path`.
 
 ## Inputs
+
+For separately downloaded Raw and transfer data, follow the [download and directory guide](../README.md#download-raw-and-transfer-separately). Transfer predictions still require the matching Raw annotations. If relocating a full-data run, use `--data-root /path/to/data`, where the root contains the combined `manifest.json`, `raw/`, and `transfer/`.
 
 Point `--predictions-root` to **one model directory**, containing task subdirectories with `generated.mp4` and `generation_metadata.json`. No second raw/transfer choice is needed: the generation record fixes conditioning and the reference mapping. The wrapper verifies the prediction hash and loads the reference directory recorded during generation. `--data-root example_data` can relocate relative reference paths if data was moved to another machine.
 
@@ -105,7 +109,7 @@ Coverage counts describe discovered generation directories only. Inputs never st
 
 ## Verification scope
 
-CPU tests cover all four evaluator CLI routes through subprocess fixtures, prediction integrity checks, fresh-output protection, source-level averaging, raw/transfer separation, invalid-score handling and protocol mismatch rejection. Real GPU segmentation/tracking and end-to-end official metric evaluation have not yet been run on the A800. No illustrative fixture score is a benchmark result.
+CPU tests cover all four evaluator CLI routes through subprocess fixtures, prediction integrity checks, fresh-output protection, source-level averaging, raw/transfer separation, invalid-score handling and protocol mismatch rejection. Wan2.2 generation, SAM 2 segmentation and smoke evaluation were exercised on an A800 for the three gas examples using previously configured environments. The fresh-install recipe has not been GPU-validated, and this does not establish full-material evaluation or reproduction of paper scores. No illustrative fixture score is a benchmark result.
 
 Gas adapter verification: all three bundled gas references have been loaded through the actual worldModelMetric `load_gt_sample` reader. The first two opacity and occluder frames were decoded through its OpenCV loaders, and the 48-frame RGB index was resolved for each sample. The adapter separately checked complete 48-frame opacity sequences and PNG dimensions/bit depth. This verifies reference compatibility for those reads, not segmentation quality or full model scoring.
 

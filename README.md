@@ -51,7 +51,9 @@ Scene construction and quality control include initial-configuration validation 
 
 **Depth-controlled appearance transfer.**
 
-We use **Cosmos-Transfer2.5-2B** with depth conditioning to vary visual appearance while aiming to retain the source scene's structure and motion. Transfer was explored across scenario families, but quality varied. We retained transferred videos only for the scenarios listed above; the reported dataset contains no transferred gas videos.
+Our appearance-transfer pipeline uses the implementation from **[Seeing Realism from Simulation](https://github.com/nanfangxiansheng/Seeing-Realism-from-Simulation)**, with **Cosmos-Transfer2.5-2B** and depth conditioning to vary visual appearance while aiming to retain the source scene's structure and motion. Refer to that repository's efficient-transfer instructions for environment setup and transfer execution. This preprocessing produces the appearance variants in the dataset; benchmark model predictions are generated separately in the evaluation workflow below.
+
+Transfer was explored across scenario families, but quality varied. We retained transferred videos only for the scenarios listed above; the reported dataset contains no transferred gas videos.
 
 Appearance transfer does not guarantee exact preservation of geometry or dynamics. The underlying simulation defines the physical reference.
 
@@ -67,7 +69,7 @@ The manuscript evaluates seven open-weight video generation and world models:
 - Wan2.1-I2V-14B
 - Wan2.2-I2V-A14B
 
-Models receive the same initial images and prompts for matching benchmark instances, while using their respective official inference implementations and native inference settings. See the [leaderboard](https://huggingface.co/spaces/VidPhysOracle/leaderboard) for results. Reproduction configurations and submission instructions will be added as they become available.
+Models receive the same initial images and prompts for matching benchmark instances, using their respective official inference implementations and the [model-specific generation settings below](#generation-settings-for-paper-models). See the [leaderboard](https://huggingface.co/spaces/VidPhysOracle/leaderboard) for results. Official evaluation manifests and submission instructions will be added as they become available.
 
 ## Usage
 
@@ -93,9 +95,27 @@ Per-instance physical metrics
 Per-scenario / per-material summaries → Model evaluation report
 ```
 
+### 0. Install environments and download model weights
+
+Follow the **[environment installation and model-weight guide](docs/installation.md)** before running generation or evaluation. It includes Conda environment creation, framework installation, GPU/import checks, official weight sources and download commands.
+
+| What you want to run | Environment | Weights to download first | Local path used by our commands |
+| --- | --- | --- | --- |
+| Wan2.2-TI2V-5B generation | `vidphys-wan` (DiffSynth-Studio) | [Wan2.2-TI2V-5B](https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B), including DiT, text encoder, VAE and tokenizer | `models/Wan2.2-TI2V-5B/`, passed as `--model-path` |
+| Evaluation with inline segmentation | `vidphys-metric` (worldModelMetric + SAM 2) | [SAM 2.1 Hiera Large](https://github.com/facebookresearch/sam2#download-checkpoints) | `worldModelMetric/checkpoints/sam2.1_hiera_large.pt` |
+| Optional rigid ATE | `vidphys-metric` (+ CoTracker) | [CoTracker3 offline](https://huggingface.co/facebook/cotracker3) | `worldModelMetric/checkpoints/scaled_offline.pth` |
+
+**Download weights separately before running the scripts.** Generation requires a local model **directory**; evaluation checkpoint options require local **files**. A Hugging Face URL is a download source, not a value for `--model-path` or `--sam2-checkpoint`. Existing weights can be reused by supplying their actual local paths. Only evaluating saved predictions requires the metric environment; Wan installation and weights are optional. Prepared candidate masks can replace inline SAM 2 extraction with `--masks-root`.
+
+The metric environment also requires access to the external worldModelMetric repository and completion of its README installation steps. The new installation guide is a source-install recipe, not a validated frozen environment export.
+
 ### 1. Select benchmark data
 
-From the **VidPhysOracle repository root**, download the twelve-scenario examples into **`example_data/`** (excluded from Git):
+Browse the available datasets on the **[VidPhysOracle Hugging Face datasets page](https://huggingface.co/VidPhysOracle/datasets)**.
+
+#### Download the examples
+
+The [twelve-scenario example dataset](https://huggingface.co/datasets/VidPhysOracle/example_data) bundles Raw references and the available transfer variants. Run this command from the **VidPhysOracle repository root**:
 
 ```bash
 hf download VidPhysOracle/example_data \
@@ -103,9 +123,119 @@ hf download VidPhysOracle/example_data \
   --local-dir ./example_data
 ```
 
-The downloaded files should be located at `example_data/manifest.json`, `example_data/rigid/`, `example_data/soft/`, `example_data/liquid/`, and `example_data/gas/`. Use `--dataset example` to load this directory.
+The example root contains `manifest.json`, `raw/`, and `transfer/`. Use `--dataset example`; its manifest supplies the relative paths and reference mapping. Read the downloaded dataset's README for annotation availability. Both `example_data/` and `data/` are excluded from Git.
 
-The downloaded `manifest.json` locates raw references and retained appearance variants. Read its `README.md` for annotation availability. The complete dataset will use the separate `data/` directory. Both directories follow the same inventory contract. The restructured local examples use `raw/<material>/<scenario>/<sample_id>/` and `transfer/<material>/<scenario>/<sample_id>/`; this layout has not yet been uploaded to Hugging Face. Existing hosted examples may still use the earlier per-sample `reference/` and `transfer/` layout; paths are read from their manifest.
+#### Download Raw and transfer separately
+
+Download **[Raw simulation data](https://huggingface.co/datasets/VidPhysOracle/simulation)** (`VidPhysOracle/simulation`) and **[appearance-transfer videos](https://huggingface.co/datasets/VidPhysOracle/transfer)** (`VidPhysOracle/transfer`) from the VidPhysOracle repository root:
+
+```bash
+# Raw references and the combined benchmark manifest.
+hf download VidPhysOracle/simulation \
+  --repo-type dataset \
+  --local-dir ./data
+
+# Appearance-transfer videos and their separate inventory.
+hf download VidPhysOracle/transfer \
+  --repo-type dataset \
+  --local-dir ./data/transfer
+```
+
+| Hugging Face dataset | Release contents | Download destination | Script selection |
+| --- | --- | --- | --- |
+| `VidPhysOracle/simulation` | Root `manifest.json` plus `raw/<material>/<scenario>/<sample_id>/`, including reference videos, metadata and physical annotations | `./data` | `--dataset full`; `--input raw` selects simulation conditioning |
+| `VidPhysOracle/transfer` | Material directories containing retained appearance videos, plus a transfer-only inventory and checksums | `./data/transfer` | `--dataset full --input transfer`, or `--input auto` |
+
+**The Hugging Face repository name and the script's dataset selector have different roles.** `simulation` is the remote Raw dataset name; the CLI selector is `full`, and Raw conditioning is selected with `--input raw`. Do not pass `--dataset simulation` or `--dataset transfer`. Both downloads share the local dataset root `data/` and its combined `manifest.json`.
+
+The Raw release layout follows the generation/evaluation input protocol: its root contains `manifest.json` and `raw/`. Download it directly into `data/`, without adding a `simulation/` directory or another `raw/` prefix. The transfer release starts at the material directories, so download it into `data/transfer/`, without adding another `transfer/` prefix. These destinations produce the layout below without manually moving sample folders or rewriting manifest paths.
+
+The Raw release's `manifest.json` is the combined benchmark inventory: it supplies generation prompts, Raw reference paths and retained transfer mappings, all relative to `data/`. The transfer release's `manifest.json` remains at `data/transfer/manifest.json` and describes only transfer files. Transfer-only downloading is insufficient for reference-based evaluation; download the matching Raw references as well.
+
+#### Local directories and sample pairing
+
+The two download commands above produce the full-data layout used by the scripts:
+
+```text
+data/
+├── manifest.json                       # combined benchmark inventory; paths relative to data/
+├── raw/
+│   ├── rigid/dominoes/dominoes_0000/
+│   │   ├── metadata.json               # sample metadata, next to render.mp4 and frames/
+│   │   ├── render.mp4
+│   │   ├── frames/
+│   │   └── render_assets/
+│   ├── soft/
+│   ├── liquid/
+│   └── gas/
+└── transfer/
+    ├── manifest.json                   # transfer inventory; paths relative to data/transfer/
+    ├── file_manifest.json              # variant paths, byte sizes and SHA-256 hashes
+    ├── verification.json               # release verification summary
+    ├── rigid/dominoes/dominoes_0000/
+    │   ├── appearance_00.mp4
+    │   └── appearance_01.mp4
+    ├── soft/gravity_draping_flag/gravity_draping_flag_0033/
+    │   └── black_disc.mp4
+    └── liquid/draining_tank/draining_tank_0000/
+        └── appearance_00.mp4
+```
+
+The combined examples follow the same `raw/` and `transfer/` layout under `example_data/`.
+
+The prepared transfer release contains **6,272 videos across seven scenario families**. Materials are named `rigid`, `soft`, and `liquid`; preserve named flag variants such as `black_disc.mp4` rather than renaming every file to `appearance_XX.mp4`. No retained transfers are provided for water tank, U connector, or the three gas scenarios. The inventory is authoritative: different source scenes can have different variant names or counts.
+
+Pair Raw and transfer by material, scenario and **source sample ID**. For example, every `transfer/rigid/dominoes/dominoes_0000/*.mp4` variant maps to the single Raw reference directory `raw/rigid/dominoes/dominoes_0000/`. Transfer videos contain no replacement physical annotations: transfer-conditioned evaluation uses the matching transfer video for reference RGB and the corresponding Raw sample for masks, depth or opacity.
+
+The generation scripts read **`data/manifest.json`**, not `data/transfer/manifest.json`. The transfer inventory alone is insufficient: it lists appearance variants but does not provide Raw reference paths or generation prompts. The combined benchmark inventory must supply those fields, with all paths relative to `data/`. A schematic source entry is:
+
+```json
+[
+  {
+    "sample_id": "dominoes_0000",
+    "material": "rigid",
+    "scenario": "dominoes",
+    "reference_video": "raw/rigid/dominoes/dominoes_0000/render.mp4",
+    "reference_sample_dir": "raw/rigid/dominoes/dominoes_0000",
+    "transfer_videos": [
+      "transfer/rigid/dominoes/dominoes_0000/appearance_00.mp4",
+      "transfer/rigid/dominoes/dominoes_0000/appearance_01.mp4"
+    ],
+    "prompt": "The released generation prompt for this source instance."
+  }
+]
+```
+
+This illustrates the schema, not the complete variant list, prompt or evaluation split. When assembling a custom inventory, prefix paths from the transfer inventory with `transfer/` and associate each entry with its matching Raw sample. Keep `data/manifest.json` and `data/transfer/manifest.json` separate; do not overwrite one with the other.
+
+| Conditioning choice | Downloads required | Generation options |
+| --- | --- | --- |
+| Raw only | Raw | `--dataset full --input raw` |
+| Retained transfer variants | Raw + transfer | `--dataset full --input transfer` for a scenario with retained transfers |
+| Transfer when listed, Raw otherwise | Raw + all transfer files listed for the selected scenario | `--dataset full --input auto` |
+
+For example, generate one full-data dominoes prediction and evaluate it using the same paths as the walkthrough below:
+
+```bash
+conda activate vidphys-wan
+python scripts/generation/generate_wan22_ti2v.py \
+  --dataset full \
+  --scenario dominoes \
+  --model-path ./models/Wan2.2-TI2V-5B \
+  --input auto \
+  --output-root predictions/demo \
+  --limit 1
+
+conda activate vidphys-metric
+python scripts/evaluate.py \
+  --predictions-root predictions/demo/wan22_ti2v \
+  --data-root ./data \
+  --output-root results/demo/wan22_ti2v
+```
+
+Generation reads `data/manifest.json` and saves the chosen reference mapping in `generation_metadata.json`. Evaluation reads that saved mapping; it has no second `--dataset` or `--input` selection. `--data-root ./data` resolves the same relative Raw and transfer paths. Transfer conditioning uses the `transfer_rgb_raw_annotations_v1` reference protocol; Raw conditioning uses `raw_reference_v1`. The dominoes command computes mask metrics by default; full rigid ATE additionally requires compatible reference geometry and `--rigid-ate`, as explained in the evaluation guide. Use fresh prediction/result directories when changing an experiment.
+
+`auto` follows the inventory; it does not fall back to Raw when a listed transfer file is missing from disk. Use `--input raw` when only Raw has been downloaded. Use `--dataset example` instead of `--dataset full` for the twelve-example download. If data lives elsewhere, `--data-root /path/to/data` must point to the parent containing `manifest.json`, `raw/`, and `transfer/`, rather than an individual sample or the transfer directory.
 
 For each instance, retain:
 
@@ -114,11 +244,33 @@ For each instance, retain:
 - **Simulation reference:** the rollout and material-specific annotations used for scoring.
 - **Instance identity:** a stable sample ID linking the input, prediction, reference, and results.
 
-The current examples contain source videos and available annotations, but do not include an official inference-prompt manifest or evaluation split. Use a documented prompt for local experiments; reproducing the reported benchmark requires the official prompts and sample selection, which will be added with the full release. The dataset download link will also be added when published.
+The current examples contain source videos and available annotations, but do not include an official inference-prompt manifest or evaluation split. Use a documented prompt for local experiments; reproducing the reported benchmark requires the official prompts and sample selection, which will be added with the full release.
 
 Appearance-transfer videos illustrate visual variants. They are not benchmark model predictions. Evaluating appearance-conditioned inputs additionally requires an explicit mapping to compatible references and annotations. Seven examples include retained transfer videos. Water tank, U connector, and the three gas scenarios contain raw data only; gas examples include per-object opacity annotations.
 
 ### 2. Generate video predictions
+
+This repository retains only the Wan2.2-TI2V-5B generation example, which was exercised on an A800 with the three gas examples. Generation requires its separate DiffSynth-Studio environment; users evaluating existing predictions need only the metric environment and the saved prediction metadata.
+
+#### Generation settings for paper models
+
+**When evaluating any of the seven models studied in our paper, generate predictions using the corresponding settings in this table.** Configure the model's official inference implementation explicitly with these values; its upstream defaults may differ. The settings below are from **Table 8, page 28, of the VidPhysOracle technical report, version 8**.
+
+| Model | Resolution (width × height) | Frames | FPS | Sampling steps | CFG scale |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Wan2.2-TI2V-5B | 1024 × 576 | 49 | 24 | 30 | 5.0 |
+| Cosmos-Predict2.5-2B | 1024 × 576 | 33 | 16 | 36 | 7.0 |
+| Cosmos3-Edge | 768 × 432 | 49 | 24 | 20 | 6.0 |
+| HunyuanVideo-1.5 | 1280 × 720 | 49 | 24 | 12 | 1.0 |
+| CogVideoX1.5-5B-I2V | 512 × 288 | 49 | 16 | 30 | 6.0 |
+| Wan2.1-I2V-14B | 1280 × 720 | 41 | 16 | 40 | 5.0 |
+| Wan2.2-I2V-A14B | 1280 × 720 | 41 | 16 | 40 | 3.5 |
+
+The retained Wan2.2-TI2V-5B script applies its row by default through [`configs/generation/wan22_ti2v.json`](configs/generation/wan22_ti2v.json). For the other six models, generate predictions with their official implementations using the settings above, then pass the saved predictions and matching metadata to the evaluation workflow below. Their generation scripts are not included in this repository.
+
+FPS specifies the saved video's playback rate. Preserve the generated frame sequence and evaluate its native timing; do not change playback speed or splice reference frames into predictions to match the reference duration. Record the actual checkpoint, prompt, seed, inference settings and frame-0 convention with each prediction. Matching this table is required for comparisons under the paper's generation settings; reproducing reported scores also requires the matching official inputs, sample selection and evaluation protocol. The example prompts and sample manifest are demonstrations, as described in [Select benchmark data](#1-select-benchmark-data).
+
+#### Run the validated Wan2.2-TI2V-5B example
 
 Use `--dataset example` for samples downloaded to `example_data/`, or `--dataset full` for the complete dataset in `data/`. Select one of the twelve scenarios and choose `raw`, `transfer`, or `auto` conditioning:
 
@@ -126,15 +278,15 @@ Use `--dataset example` for samples downloaded to `example_data/`, or `--dataset
 python scripts/generation/generate_wan22_ti2v.py \
   --dataset example \
   --scenario dominoes \
-  --model-path /path/to/Wan2.2-TI2V-5B \
+  --model-path ./models/Wan2.2-TI2V-5B \
   --input auto \
   --output-root predictions/demo \
   --limit 1
 ```
 
-All seven model entry points accept these options. `auto` uses retained transfer inputs where available and raw otherwise; `transfer` errors if no retained transfer is listed. Add `--dry-run` for a CPU-only path/selection check. `--limit` counts final generation tasks, including individual appearance variants. See the [generation guide](docs/generation.md) for the twelve scenario identifiers and dataset-manifest requirements.
+The retained Wan2.2-TI2V-5B entry point accepts these options. `auto` uses retained transfer inputs where available and raw otherwise; `transfer` errors if no retained transfer is listed. Add `--dry-run` for a CPU-only path/selection check. `--limit` counts final generation tasks, including individual appearance variants. See the [generation guide](docs/generation.md) for the twelve scenario identifiers and dataset-manifest requirements.
 
-Use the [seven-model generation guide](docs/generation.md). A demonstration manifest is provided at [`manifests/generation.examples.json`](manifests/generation.examples.json); it is not the official paper evaluation split.
+Use the [Wan2.2-TI2V-5B generation guide](docs/generation.md). A demonstration manifest is provided at [`manifests/generation.examples.json`](manifests/generation.examples.json); it is not the official paper evaluation split.
 
 Run your model's image-to-video inference using the initial observation and scenario prompt. Use the same inputs across models for each instance, and record the model version, seed, resolution, frame rate, duration, sampling steps, and guidance settings.
 
@@ -149,7 +301,7 @@ predictions/
         └── generation_metadata.json
 ```
 
-The generation scripts write this layout by default. Pass the actual generated video and reference paths to worldModelMetric or its evaluation manifests. Standard generation entry points for all seven models are provided in [`scripts/generation/`](scripts/generation/). They share one manifest and output contract; see the [generation protocol](docs/generation.md) for environments, checkpoint layouts, presets, and commands.
+The Wan2.2-TI2V-5B generation script writes this layout by default. Pass the actual generated video and reference paths to worldModelMetric or its evaluation manifests. The validated Wan2.2-TI2V-5B generation entry point is provided in [`scripts/generation/`](scripts/generation/); see the [generation protocol](docs/generation.md) for environments, checkpoint layouts, presets, and commands.
 
 Preserve the predicted motion and timing when saving videos. Record whether frame 0 is included and ensure the output covers the required reference duration. Do not splice raw frames into predictions, change playback speed, or register frames to improve agreement. The source examples have 48 frames at 24 fps; the evaluator handles differing prediction frame rates according to its alignment protocol.
 

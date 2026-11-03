@@ -36,14 +36,14 @@ class ProtocolTests(unittest.TestCase):
                 '--manifest', str(self.manifest), '--data-root', str(self.root),
                 '--model-path', str(self.root / 'model'), '--output-root', str(self.root / 'predictions')]
 
-    def test_all_seven_cpu_dry_runs(self):
+    def test_wan22_cpu_dry_run(self):
         for model in runner.MODELS:
             result = subprocess.run(self.command(model) + ['--dry-run'], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn('PLAN case_00', result.stdout)
             self.assertFalse((self.root / 'predictions').exists())
 
-    def test_all_seven_dataset_cli_and_limit(self):
+    def test_wan22_dataset_cli_and_limit(self):
         inventory = [dict(sample_id='dominoes_0000', scenario='rigid-dominoes',
                           reference_video='frame.png', reference_sample_dir='reference',
                           prompt='prompt', transfer_videos=['frame.png', 'second.png'])]
