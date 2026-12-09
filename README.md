@@ -4,6 +4,8 @@
 
 ### Benchmarking Video World Models Against Physically Grounded Futures
 
+[![Paper on arXiv](https://img.shields.io/badge/Paper-arXiv-B31B1B?logo=arxiv&logoColor=white)](https://arxiv.org/abs/2612.11319) · [Project Page](https://syh555.github.io/VidPhysOracle-project/)
+
 [Overview](#overview) · [Result](#result) · [Usage](#usage) · [Leaderboard](https://huggingface.co/spaces/VidPhysOracle/leaderboard)
 
 </div>
